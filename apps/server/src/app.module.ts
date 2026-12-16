@@ -1,18 +1,25 @@
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { fileURLToPath } from 'node:url';
+import { ConfigModule } from '@nestjs/config';
+import { validateEnv } from './config/env.js';
 
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+const envFilePath = fileURLToPath(new URL('../../../.env', import.meta.url));
 
 @Module({
   imports: [
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
-    ObserveModule.forRoot({
-      appKey: 'YOUR_APP_KEY',
-      appSecret: 'YOUR_APP_SECRET',
-      serviceId: 'server',
+    ConfigModule.forRoot({
+      // 全局提供 ConfigService
+      isGlobal: true,
+      // 启用环境变量读取缓存
+      cache: true,
+      // 指定环境文件路径
+      envFilePath,
+      // 应用启动时执行配置校验
+      validate: validateEnv,
+      // 读取配置时不再回退到原始 process.env
+      skipProcessEnv: true,
     }),
   ],
   controllers: [AppController],

@@ -6,6 +6,8 @@
 !.gitattributes
 
 # 环境变量示例
+.env
+.env.*
 !.env.example
 
 # Husky
