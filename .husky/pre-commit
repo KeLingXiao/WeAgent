@@ -1,2 +1,5 @@
 # 提交前需要执行的命令(可选)
 # pnpm test
+
+# 检查暂存区文件
+pnpm exec lint-staged
