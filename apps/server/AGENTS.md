@@ -1,0 +1,54 @@
+# WeAgent 服务端
+
+适用 `apps/server`。遵循 [NestJS 12](https://trilon.io/blog/nestjs-12-is-now-available) 和 [官方手册](https://docs.nestjs.com/)。改动前先查已有实现、模块归属和相邻测试。
+
+## 代码组织
+
+1. 沿用 NestJS 模块化单体，不引入 DDD。入口和装配留在 `src/main.ts`、`app.*`。业务放 `src/modules/<业务名>/`，按需创建文件。
+2. `src/infrastructure/{es,postgresql,rabbitmq,redis,storages}` 只管理客户端、连接和通用操作，禁止依赖业务模块。
+3. Controller 校验输入并提取认证身份，Consumer 校验消息。两者只委派本模块 Service，禁止采信请求体中的身份和权限。
+4. Service 负责授权、业务规则和事务范围。Repository 负责本模块 SQL、索引和数据映射，禁止跨模块读写数据。
+5. 跨模块按下表 imports 目标 Module，注入其 exports 的 Service。仅共享公开签名类型和事件，禁止重复注册、导入私有实现或用 `forwardRef()` 绕过循环依赖。
+
+| 模块      | 职责                       | 可直接调用                  |
+| --------- | -------------------------- | --------------------------- |
+| identity  | 账号、部门、角色           | 无                          |
+| access    | 授权与撤权                 | identity                    |
+| knowledge | 知识库、原件、审核与版本   | access                      |
+| indexing  | 解析、分块、向量与全文索引 | knowledge                   |
+| search    | 混合检索与排序             | access、knowledge、indexing |
+| qa        | 问答、会话与引用           | search、knowledge、access   |
+| feedback  | 反馈与修订任务             | qa、knowledge、access       |
+| audit     | 订阅审计事件、记录与查询   | access                      |
+
+## 命名与接口
+
+6. 文件用 `kebab-case.职责.ts`，类用 PascalCase，如 `knowledge.service.ts` 和 `KnowledgeService`。NodeNext ESM 相对导入写 `.js`，纯类型用 `import type`。
+7. 变量和方法用 camelCase，方法以动词开头，布尔值以 is、has、can、should 开头。环境变量用 UPPER_SNAKE_CASE。
+8. 沿用 `/api/feature/{project}/`。URL 参数用 snake_case，读、建、改分别用 GET、POST、PUT。
+9. 请求和响应字段用 camelCase，数字 ID 返回字符串，分页用 cursor。非私有 Zod Schema 和推导类型统一从 `@weagent/contracts` 导入，私有 Schema 就近定义在所属模块目录，禁止单建 `schema/`。使用 Nest Standard Schema 参数装饰器校验输入。
+
+## 异常与日志
+
+10. HTTP 边界用 Nest 内置异常。参数错误、未认证、无权限、不存在、冲突分别返回 400、401、403、404、409。
+11. 全局过滤器保留已知状态码，统一返回 `{"detail":"安全提示"}`。未知异常返回 500，隐藏堆栈、SQL 和上游响应。
+12. 仅为恢复、转换或补充上下文而 catch。收窄 unknown，保留 cause，失败回滚并抛出，finally 释放手动获取的资源。
+13. 用 `new Logger(当前类.name)`，禁用 console。debug 记调试，log 记状态变化，warn 记重试，error 记最终失败。
+14. 复用 Observe，结构化记录 event、requestId 或 jobId、attempt、durationMs。失败堆栈仅在入口边界脱敏记录一次。
+15. 禁止记录凭证、完整请求体、文档正文、提示词和完整问答。密钥只从运行时配置读取。
+
+## 并发与数据一致性
+
+16. 单例 Provider 不保存用户、权限、事务连接或问答状态。通过参数或请求上下文传递。
+17. Promise 必须 await、return 或显式处理失败。禁止 `forEach(async ...)`。独立任务限并发，使用 allSettled 时处理每个失败项。
+18. 全文和向量检索均过滤权限与现行版本。生成前、返回前复核证据，访问历史、引用和下载时重新判权。
+19. 发布在事务内加行锁或按版本条件更新，复核审核通过且索引就绪。冲突返回 409，失败保留旧版。
+20. 版本和 outbox 同事务写入。RabbitMQ 设置 `noAck: false`，按版本、步骤、代次幂等处理，忽略过期回执。持久化后确认，暂时失败限次退避，永久失败或重试耗尽转死信。
+
+## PostgreSQL
+
+新增或修改表、迁移、索引、Repository 查询前，先读 [数据库性能规范](../../docs/space/feature0/3.数据库性能规范.md)。按查询设计索引，评估增长与保留期，列表使用稳定复合游标。提交时附执行计划或说明未验证原因。
+
+## 验证
+
+在仓库根目录按改动运行 `pnpm --filter server exec tsc --noEmit` 和 `pnpm --filter server run <lint|test|test:e2e|build>`（逐项替换脚本名）。使用 Oxlint、Vitest。涉及权限、发布或消息时覆盖撤权、并发冲突、重复与乱序投递。报告未运行项。

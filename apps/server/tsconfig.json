@@ -1,0 +1,19 @@
+{
+  "extends": "@weagent/tsconfig/node.json",
+  "compilerOptions": {
+    // 保留装饰器
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "strictPropertyInitialization": false,
+
+    "declaration": true,
+    "removeComments": true,
+    "sourceMap": true,
+    "incremental": true,
+
+    "rootDir": ".",
+    "outDir": "./dist",
+
+    "types": ["vitest/globals", "node"]
+  }
+}

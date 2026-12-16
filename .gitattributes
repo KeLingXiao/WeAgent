@@ -1,0 +1,2 @@
+# Husky Shell 脚本统一使用 LF
+.husky/* text eol=lf

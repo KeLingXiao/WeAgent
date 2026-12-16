@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // NodeNext 会根据文件扩展名、最近的 package.json 中的 type 等信息判断模块形式
+    "module": "NodeNext",
+    // 控制 TS 如何查找导入的模块。
+    "moduleResolution": "NodeNext",
+    // 允许模块解析遵循依赖包 package.json 中的 exports 声明
+    "resolvePackageJsonExports": true,
+    // 指定 自动包含的全局类型声明包
+    "types": ["node"]
+  }
+}

@@ -1,0 +1,25 @@
+# Dependencies
+node_modules
+**/node_modules
+
+# Build
+dist
+**/dist
+**/build
+
+# Coverage
+**/coverage
+
+# Generated
+**/generated
+**/*.generated.ts
+
+# Lock files
+pnpm-lock.yaml
+
+# Git hooks
+.husky
+
+# Cache
+**/.cache
+**/*.tsbuildinfo
