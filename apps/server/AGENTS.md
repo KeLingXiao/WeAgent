@@ -2,6 +2,27 @@
 
 适用 `apps/server`。遵循 [NestJS 12](https://trilon.io/blog/nestjs-12-is-now-available) 和 [官方手册](https://docs.nestjs.com/)。改动前先查已有实现、模块归属和相邻测试。
 
+## 技术栈
+
+以下为项目选型，实际安装版本以 `package.json` 和锁文件为准。
+
+| 技术                                   | 职责                             |
+| -------------------------------------- | -------------------------------- |
+| Node.js + TypeScript（ESM / NodeNext） | 服务端运行与编译                 |
+| NestJS 12 + Express                    | HTTP 接口、模块装配、依赖注入    |
+| Zod + Nest Standard Schema             | 输入校验与契约类型推导           |
+| PostgreSQL                             | 业务数据、权限、版本与事务       |
+| Redis                                  | 缓存与限流                       |
+| RustFS                                 | 文档原件与附件存储               |
+| Elasticsearch                          | 全文索引与关键词检索             |
+| RabbitMQ                               | 异步文档处理、索引任务与事件投递 |
+| LangChain.js                           | 文本分块、Embedding 与大模型调用 |
+| LangGraph.js                           | 问答流程编排、证据检查与拒答分支 |
+| Nest Logger + @nestjs/observe          | 结构化日志与链路追踪             |
+| Vitest + Oxlint                        | 自动化测试与静态检查             |
+
+向量存储待验证后在 PostgreSQL + pgvector 与 Elasticsearch 中择一，避免重复维护向量索引。
+
 ## 代码组织
 
 1. 沿用 NestJS 模块化单体，不引入 DDD。入口和装配留在 `src/main.ts`、`app.*`。业务放 `src/modules/<业务名>/`，按需创建文件。
