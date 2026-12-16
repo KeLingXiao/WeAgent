@@ -1,29 +1,40 @@
-# 忽略所有 隐藏文件
+# 忽略隐藏文件
 .*
 
-# 保留环境变量示例
-!.env.example
-
-
-# 保留 Husky 钩子
-!.husky/
-!.husky/commit-msg
-!.husky/pre-commit
-
-
-# 忽略 Husky 自动生成的内部文件
-.husky/_/
-
-# 敏感文件
-
-
-# 依赖与构建文件
-node_modules/
-/dist/
-/build/
-*.log
-
-
-# git 相关配置
+# Git
 !.gitignore
 !.gitattributes
+
+# 环境变量示例
+!.env.example
+
+# Husky
+!.husky/
+!.husky/pre-commit
+!.husky/commit-msg
+!.husky/pre-push
+.husky/_/
+
+# Prettier
+!.prettierrc
+!.prettierignore
+
+# Oxlint
+!.oxlintrc.json
+
+# EditorConfig
+!.editorconfig
+
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+build/
+coverage/
+
+# 缓存
+*.tsbuildinfo
+
+# 日志
+*.log
