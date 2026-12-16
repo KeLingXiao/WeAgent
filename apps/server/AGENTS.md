@@ -21,6 +21,12 @@
 | feedback  | 反馈与修订任务             | qa、knowledge、access       |
 | audit     | 订阅审计事件、记录与查询   | access                      |
 
+### 循环依赖检查
+
+- 新增 A → B 前，按上表核对方向并沿 B 的依赖查找 A。若可达，禁止合入。分别检查文件导入、Nest imports 和 Provider 注入，模块内部也要检查。
+- knowledge 用 outbox 发索引任务，indexing 单向回报 knowledge。feedback 主动查询发布结果。access 不回调业务模块。事件消费不得无条件重发原任务。
+- 禁止用动态查找或跨表访问绕过依赖限制。修改模块或消息流程时按[循环依赖分析](../../docs/space/feature0/4.循环依赖.md)验证启动、重复投递和终止条件。
+
 ## 命名与接口
 
 6. 文件用 `kebab-case.职责.ts`，类用 PascalCase，如 `knowledge.service.ts` 和 `KnowledgeService`。NodeNext ESM 相对导入写 `.js`，纯类型用 `import type`。
