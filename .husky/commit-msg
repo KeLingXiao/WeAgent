@@ -1,0 +1,2 @@
+# 调用 Commitlint
+pnpm exec commitlint --edit "$1"
