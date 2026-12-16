@@ -1,0 +1,29 @@
+# 忽略所有 隐藏文件
+.*
+
+# 保留环境变量示例
+!.env.example
+
+
+# 保留 Husky 钩子
+!.husky/
+!.husky/commit-msg
+!.husky/pre-commit
+
+
+# 忽略 Husky 自动生成的内部文件
+.husky/_/
+
+# 敏感文件
+
+
+# 依赖与构建文件
+node_modules/
+/dist/
+/build/
+*.log
+
+
+# git 相关配置
+!.gitignore
+!.gitattributes
