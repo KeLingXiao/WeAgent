@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    // 编译后的 JS 目标版本
+    "target": "ES2023",
+    // 严格的类型检查规则
+    "strict": true,
+    // 文件引用时的大小写一致性
+    "forceConsistentCasingInFileNames": true,
+    // TS 代码能够兼容逐文件转译的工具
+    "isolatedModules": true,
+    // TS 使用 CJS 模块时的互操作性
+    "esModuleInterop": true,
+    // 声明文件内部的完整类型检查
+    "skipLibCheck": true
+  }
+}

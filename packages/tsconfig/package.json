@@ -1,0 +1,10 @@
+{
+  "name": "@weagent/tsconfig",
+  "version": "1.0.0",
+  "description": "公共 TypeScript tsconfig 配置",
+  "private": true,
+  "exports": {
+    "./base.json": "./tsconfig.base.json",
+    "./node.json": "./tsconfig.node.json"
+  }
+}
