@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "./base.json",
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
     // NodeNext 会根据文件扩展名、最近的 package.json 中的 type 等信息判断模块形式
     "module": "NodeNext",
