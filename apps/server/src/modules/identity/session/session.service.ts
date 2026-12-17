@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { CurrentUser } from '@weagent/contracts';
 import { RedisService } from '../../../infrastructure/redis/redis.service.js';
-import { SessionRepository } from './session.repository.js';
+import { AccountService } from '../account/account.service.js';
 import { type SessionData, sessionSchema } from './session.schema.js';
 import {
   SESSION_TOKEN_BYTES,
@@ -16,7 +16,7 @@ import {
 export class SessionService {
   constructor(
     private readonly redis: RedisService,
-    private readonly repository: SessionRepository,
+    private readonly accounts: AccountService,
   ) {}
 
   /**
@@ -139,14 +139,12 @@ export class SessionService {
         return null;
       }
 
-      // 检查状态会话版本
-      const account = await this.repository.findAccount(BigInt(session.userId));
+      const account = await this.accounts.findAccountById(BigInt(session.userId));
 
-      // 校验账号可用性 与 会话版本 与 检查密码是否在签发后发生变化
+      // 使用最新账号状态和版本校验会话。
       if (
         !account ||
-        account.status !== 'active' ||
-        !account.emailVerifiedAt ||
+        !this.accounts.isAccountActive(account) ||
         account.sessionVersion !== session.sessionVersion ||
         (account.passwordChangedAt && account.passwordChangedAt.getTime() >= session.issuedAt)
       ) {
@@ -194,7 +192,7 @@ export class SessionService {
 
   async revokeAllSessions(userId: bigint) {
     try {
-      await this.repository.incrementSessionVersion(userId);
+      await this.accounts.incrementSessionVersion(userId);
     } catch (cause) {
       throw new ServiceUnavailableException('会话撤销失败，请稍后重试', { cause });
     }
