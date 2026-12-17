@@ -10,6 +10,7 @@ import { MongoDbModule } from './infrastructure/mongodb/mongodb.module.js';
 // import { RabbitMqModule } from './infrastructure/rabbitmq/rabbitmq.module.js';
 // import { EsModule } from './infrastructure/es/es.module.js';
 // import { StoragesModule } from './infrastructure/storages/storages.module.js';
+import { MailModule } from './infrastructure/mail/mail.module.js';
 
 const envFilePath = fileURLToPath(
   new URL(import.meta.url.endsWith('.ts') ? '../../../.env' : '../../../../.env', import.meta.url),
@@ -31,6 +32,7 @@ const envFilePath = fileURLToPath(
     }),
     RedisModule,
     MongoDbModule,
+    MailModule,
     // RabbitMqModule,
     // EsModule,
     // StoragesModule,
