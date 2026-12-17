@@ -4,8 +4,16 @@ import { AppService } from './app.service.js';
 import { fileURLToPath } from 'node:url';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config/env.js';
+import { PrismaService } from './infrastructure/prisma/prisma.service.js';
+import { RedisModule } from './infrastructure/redis/redis.module.js';
+import { MongoDbModule } from './infrastructure/mongodb/mongodb.module.js';
+// import { RabbitMqModule } from './infrastructure/rabbitmq/rabbitmq.module.js';
+// import { EsModule } from './infrastructure/es/es.module.js';
+// import { StoragesModule } from './infrastructure/storages/storages.module.js';
 
-const envFilePath = fileURLToPath(new URL('../../../.env', import.meta.url));
+const envFilePath = fileURLToPath(
+  new URL(import.meta.url.endsWith('.ts') ? '../../../.env' : '../../../../.env', import.meta.url),
+);
 
 @Module({
   imports: [
@@ -21,8 +29,13 @@ const envFilePath = fileURLToPath(new URL('../../../.env', import.meta.url));
       // 读取配置时不再回退到原始 process.env
       skipProcessEnv: true,
     }),
+    RedisModule,
+    MongoDbModule,
+    // RabbitMqModule,
+    // EsModule,
+    // StoragesModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, PrismaService],
 })
 export class AppModule {}
