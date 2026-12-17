@@ -17,7 +17,77 @@ const envSchema = z
     OBSERVE_APP_KEY: z.string().trim().optional(),
 
     OBSERVE_APP_SECRET: z.string().optional(),
+
+    // DB
+    DB_HOST: z.string().trim().min(1),
+
+    DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
+
+    DB_USER: z.string().trim().min(1),
+
+    DB_PASSWORD: z.string().min(1),
+
+    DB_NAME: z.string().trim().min(1),
+
+    MONGODB_URI: z
+      .string()
+      .trim()
+      .regex(/^mongodb(?:\+srv)?:\/\/[^\s/]+/)
+      .default('mongodb://127.0.0.1:27017/weagent'),
+
+    // Redis
+    REDIS_URL: z.string().trim().min(1),
+
+    REDIS_HOST: z.string().trim().min(1),
+
+    REDIS_PORT: z.coerce.number().int().min(1).max(65535).default(6379),
+
+    REDIS_USERNAME: z.string().optional(),
+
+    REDIS_PASSWORD: z.string().optional(),
+
+    REDIS_DB: z.coerce.number().int().nonnegative().default(0),
+
+    REDIS_PREFIX: z.string().default('weagent:'),
+
+    // ES
+    ES_URL: z.string().optional(),
+
+    ES_USERNAME: z.string().optional(),
+
+    ES_PASSWORD: z.string().optional(),
+
+    // RabbitMQ
+    RABBITMQ_HOST: z.string().optional(),
+
+    RABBITMQ_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+
+    RABBITMQ_USERNAME: z.string().optional(),
+
+    RABBITMQ_PASSWORD: z.string().optional(),
+
+    RABBITMQ_VHOST: z.string().default('/'),
   })
+  .and(
+    z.discriminatedUnion('STORAGE_TYPE', [
+      z.object({
+        STORAGE_TYPE: z.literal('local'),
+        LOCAL_STORAGE_BASE_DIR: z.string().trim().min(1).default('./storage'),
+      }),
+      z.object({
+        STORAGE_TYPE: z.literal('rustfs'),
+        RUSTFS_ENDPOINT: z.url(),
+
+        RUSTFS_REGION: z.string().default('us-east-1'),
+
+        RUSTFS_ACCESS_KEY: z.string().min(1),
+
+        RUSTFS_SECRET_KEY: z.string().min(1),
+
+        RUSTFS_BUCKET: z.string().min(1),
+      }),
+    ]),
+  )
   .superRefine(validateObserver);
 
 // 推断 env schema
@@ -25,7 +95,7 @@ export type Env = z.infer<typeof envSchema>;
 
 export function validateEnv(config: Record<string, unknown>): Env {
   // 校验
-  const result = envSchema.safeParse(config);
+  const result = envSchema.safeParse({ STORAGE_TYPE: 'local', ...config });
   // 校验失败
   if (!result.success) {
     const fields = result.error.issues.map((issue) => issue.path.join('.'));
