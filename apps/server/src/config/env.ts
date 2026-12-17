@@ -50,6 +50,22 @@ const envSchema = z
 
     REDIS_PREFIX: z.string().default('weagent:'),
 
+    // SMTP 邮件
+    MAIL_HOST: z.string().trim().min(1).default('smtp.qq.com'),
+
+    MAIL_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+
+    MAIL_SECURE: z.stringbool().default(true),
+
+    MAIL_USER: z.string().trim().optional(),
+
+    MAIL_PASS: z
+      .string()
+      .optional()
+      .transform((pass) => (pass?.trim() ? pass : undefined)),
+
+    MAIL_FROM: z.string().trim().optional(),
+
     // ES
     ES_URL: z.string().optional(),
 
@@ -88,7 +104,16 @@ const envSchema = z
       }),
     ]),
   )
-  .superRefine(validateObserver);
+  .superRefine(validateObserver)
+  .superRefine(({ MAIL_USER, MAIL_PASS }, ctx) => {
+    if (Boolean(MAIL_USER) !== Boolean(MAIL_PASS)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [MAIL_USER ? 'MAIL_PASS' : 'MAIL_USER'],
+        message: 'SMTP 账号和密码需要同时配置',
+      });
+    }
+  });
 
 // 推断 env schema
 export type Env = z.infer<typeof envSchema>;

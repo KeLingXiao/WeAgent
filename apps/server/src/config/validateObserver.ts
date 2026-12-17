@@ -1,6 +1,9 @@
-import { type Env } from './env.js';
+import type { z } from 'zod';
 
-export function validateObserver(env: Env, ctx: any) {
+export function validateObserver(
+  env: { OBSERVE_ENABLED: boolean; OBSERVE_APP_KEY?: string; OBSERVE_APP_SECRET?: string },
+  ctx: z.RefinementCtx,
+) {
   if (!env.OBSERVE_ENABLED) {
     return;
   }
