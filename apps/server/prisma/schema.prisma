@@ -11,3 +11,399 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+/// 登录账号。账号停用后保留文档、审核和授权记录。
+model KhUser {
+  /// 主键
+  id                BigInt    @id @default(autoincrement())
+  /// 注册、登录和找回密码共用的唯一邮箱，写入前去除首尾空白并转为小写
+  email             String    @unique @db.VarChar(254)
+  /// 首次成功使用激活链接的时间，未激活时为空
+  emailVerifiedAt   DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  /// 最近修改密码时间，尚未修改时为空
+  passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(3)
+  /// 密码哈希，禁止保存明文或通过接口返回
+  passwordHash      String    @map("password_hash") @db.VarChar(255)
+  /// 可选显示名称，允许重名，不用于登录
+  displayName       String?   @map("display_name") @db.VarChar(100)
+  /// pending 等待邮件激活，active 已激活可登录，disabled 已禁用且不可通过重置密码恢复
+  status            String    @default("pending") @db.Text
+  /// 最近成功登录时间，从未登录时为空
+  lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz(3)
+  /// 创建时间
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 最后更新时间
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  /// 当前签发的激活或密码重置链接，成功使用后删除
+  emailTokens      KhEmailToken[]
+  /// 当前兼任的角色
+  roles            KhUserRole[]
+  /// 当前获得的知识库授权
+  grants           KhLibraryGrant[]    @relation("GrantRecipient")
+  /// 由该账号发出的有效授权
+  issuedGrants     KhLibraryGrant[]    @relation("GrantIssuer")
+  /// 创建的知识库
+  libraries        KhLibrary[]
+  /// 创建的文档
+  documents        KhDocument[]
+  /// 提交的文档版本
+  versions         KhDocumentVersion[] @relation("VersionCreator")
+  /// 批准发布的版本
+  approvedVersions KhDocumentVersion[] @relation("VersionApprover")
+  /// 作出的审核决定
+  reviews          KhDocumentReview[]
+  /// 上传的资源
+  assets           KhDocumentAsset[]
+
+  @@map("kh_user")
+}
+
+/// 邮件一次性链接。重发时替换同用途记录，消费与账号变更在同一事务完成。
+model KhEmailToken {
+  /// 目标账号 ID
+  userId    BigInt   @map("user_id")
+  /// activate 激活待验证邮箱，reset_password 为已激活账号设置新密码
+  purpose   String   @db.Text
+  /// 随机令牌的 SHA-256 小写十六进制摘要，禁止保存明文链接
+  tokenHash String   @unique @map("token_hash") @db.Char(64)
+  /// 到期后拒绝使用，即使记录尚未清理
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  /// 首次创建记录的时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 最近签发时间，重发时刷新
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// 所属账号，删除账号时一并清理一次性凭据
+  user      KhUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, purpose])
+  @@map("kh_email_token")
+}
+
+/// 系统角色，角色只授予操作能力，不自动授予任何库的读权。
+model KhRole {
+  /// 主键
+  id          BigInt             @id @default(autoincrement())
+  /// employee 普通员工，contributor 知识贡献者，knowledge_admin 知识管理员，system_admin 系统管理员
+  roleCode    String             @unique @map("role_code") @db.VarChar(64)
+  /// 角色中文名称
+  roleName    String             @map("role_name") @db.VarChar(50)
+  /// 创建时间
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 最后更新时间
+  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// 持有该角色的用户
+  users       KhUserRole[]
+  /// 角色具有的操作权限
+  permissions KhRolePermission[]
+
+  @@map("kh_role")
+}
+
+/// 操作权限字典，页面与服务端共用同一编码。
+model KhPermission {
+  /// 主键
+  id             BigInt             @id @default(autoincrement())
+  /// 全局唯一的资源:动作编码，例如 document:submit、library:revoke
+  permissionCode String             @unique @map("permission_code") @db.VarChar(100)
+  /// 操作的中文名称
+  permissionName String             @map("permission_name") @db.VarChar(50)
+  /// 创建时间
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 最后更新时间
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// 包含该操作的角色
+  roles          KhRolePermission[]
+
+  @@map("kh_permission")
+}
+
+/// 用户可兼任多个角色，移除角色时只删除对应关联。
+model KhUserRole {
+  /// 获得角色的用户 ID
+  userId    BigInt   @map("user_id")
+  /// 分配的角色 ID
+  roleId    BigInt   @map("role_id")
+  /// 创建时间
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 所属账号
+  user      KhUser   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// 已分配角色
+  role      KhRole   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@index([roleId, userId])
+  @@map("kh_user_role")
+}
+
+/// 角色与操作权限的多对多关系，多角色按权限编码取并集。
+model KhRolePermission {
+  /// 角色 ID
+  roleId       BigInt       @map("role_id")
+  /// 操作权限 ID
+  permissionId BigInt       @map("permission_id")
+  /// 创建时间
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 获得操作能力的角色
+  role         KhRole       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  /// 允许执行的操作
+  permission   KhPermission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId, roleId])
+  @@map("kh_role_permission")
+}
+
+/// 只保存当前授权，撤权时删除对应行。操作权限和库授权必须同时满足。
+model KhLibraryGrant {
+  /// 被授权用户 ID
+  userId     BigInt    @map("user_id")
+  /// 目标知识库 ID，公共库同样显式授权
+  libraryId  BigInt    @map("library_id")
+  /// read 读取现行知识，write 贡献和修订，review 审核和管理。后两项均需同库 read 才能生效
+  permission String    @db.Text
+  /// 执行授权的管理员 ID
+  grantedBy  BigInt    @map("granted_by")
+  /// 创建时间
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 授权接收人
+  user       KhUser    @relation("GrantRecipient", fields: [userId], references: [id], onDelete: Restrict)
+  /// 授权操作人
+  grantor    KhUser    @relation("GrantIssuer", fields: [grantedBy], references: [id], onDelete: Restrict)
+  /// 授权范围
+  library    KhLibrary @relation(fields: [libraryId], references: [id], onDelete: Restrict)
+
+  @@id([userId, libraryId, permission])
+  @@index([libraryId, permission, userId])
+  @@index([grantedBy])
+  @@map("kh_library_grant")
+}
+
+/// 知识库
+model KhLibrary {
+  /// 创建知识库的账号
+  creator     KhUser           @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  /// 该库当前有效的授权
+  grants      KhLibraryGrant[]
+  /// 主键
+  id          BigInt           @id @default(autoincrement())
+  /// 知识库唯一编码
+  code        String           @unique @db.VarChar(64)
+  /// 知识库名称
+  name        String           @db.VarChar(100)
+  /// 知识库用途，未填写时为空
+  description String?          @db.Text
+  /// active 允许按授权访问，disabled 停止访问
+  status      String           @default("active") @db.Text
+  /// 创建人 ID
+  createdBy   BigInt           @map("created_by")
+  /// 创建时间
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 最后更新时间
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// 库内文档
+  documents   KhDocument[]
+
+  @@map("kh_library")
+}
+
+/// 文档主体，修订时保留同一文档编号
+model KhDocument {
+  /// 创建文档的账号
+  creator          KhUser              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  /// 主键
+  id               BigInt              @id @default(autoincrement())
+  /// 所属知识库 ID
+  libraryId        BigInt              @map("library_id")
+  /// 库内有效文档编号，例如 HR-001
+  code             String              @db.VarChar(100)
+  /// 现行版本 ID，首次发布前为空
+  currentVersionId BigInt?             @map("current_version_id")
+  /// 已分配的最大版本号，0 表示尚未创建版本
+  latestVersionNo  Int                 @default(0) @map("latest_version_no")
+  /// 创建人 ID
+  createdBy        BigInt              @map("created_by")
+  /// 创建时间
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 最后更新时间
+  updatedAt        DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// 软删除时间，空值表示未删除
+  deletedAt        DateTime?           @map("deleted_at") @db.Timestamptz(3)
+  /// 所属知识库
+  library          KhLibrary           @relation(fields: [libraryId], references: [id], onDelete: Restrict)
+  /// 包括草稿在内的全部版本
+  versions         KhDocumentVersion[] @relation("DocumentVersions")
+  /// 复合外键保证现行版本属于本文档
+  currentVersion   KhDocumentVersion?  @relation("CurrentDocumentVersion", fields: [id, currentVersionId], references: [documentId, id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([id, currentVersionId])
+  @@map("kh_document")
+}
+
+/// 文档版本，审核通过后正文冻结
+model KhDocumentVersion {
+  /// 创建本版本的账号
+  creator         KhUser             @relation("VersionCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  /// 通过审核的管理员，尚未批准时为空
+  approver        KhUser?            @relation("VersionApprover", fields: [approvedBy], references: [id], onDelete: Restrict)
+  /// 主键
+  id              BigInt             @id @default(autoincrement())
+  /// 文档主体 ID
+  documentId      BigInt             @map("document_id")
+  /// 预分配的 MongoDB 正文 ObjectId，保存为 24 位小写十六进制字符串
+  contentId       String             @unique @map("content_id") @db.VarChar(24)
+  /// 文档内从 1 开始递增的版本号
+  versionNo       Int                @map("version_no")
+  /// 该版本标题
+  title           String             @db.VarChar(255)
+  /// 列表摘要，未填写时为空
+  summary         String?            @db.Text
+  /// markdown 表示 Markdown 原件，pdf 表示文本型 PDF 原件
+  sourceType      String             @map("source_type") @db.Text
+  /// 完整 Markdown 的 SHA-256，解析完成前为空
+  contentHash     String?            @map("content_hash") @db.Char(64)
+  /// Markdown 的 UTF-8 字节数，解析完成前为空
+  contentSize     BigInt?            @map("content_size")
+  /// pending 等待解析，processing 正在转换正文，ready 正文已写入 MongoDB，failed 解析或写入失败
+  contentStatus   String             @default("pending") @map("content_status") @db.Text
+  /// draft 可编辑草稿，pending 等待管理员审核，approved 审核通过可建索引，rejected 已驳回可修改重提
+  reviewStatus    String             @default("draft") @map("review_status") @db.Text
+  /// pending 尚未开始，processing 正在分块或索引，ready 全文和向量均可检索，failed 构建失败
+  indexStatus     String             @default("pending") @map("index_status") @db.Text
+  /// 处理代次，重新处理时递增，普通重试保持不变
+  indexGeneration Int                @default(1) @map("index_generation")
+  /// 最近提交审核时间，未提交时为空
+  submittedAt     DateTime?          @map("submitted_at") @db.Timestamptz(3)
+  /// 成功发布的时间，未发布时为空，是否现行由文档指针决定
+  publishedAt     DateTime?          @map("published_at") @db.Timestamptz(3)
+  /// 批准发布的管理员 ID，未通过审核时为空
+  approvedBy      BigInt?            @map("approved_by")
+  /// 创建人 ID
+  createdBy       BigInt             @map("created_by")
+  /// 创建时间
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 最后更新时间
+  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// 所属文档
+  document        KhDocument         @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Restrict)
+  /// 当前以本版本对外提供内容的文档
+  currentFor      KhDocument?        @relation("CurrentDocumentVersion")
+  /// 历次审核结论
+  reviews         KhDocumentReview[]
+  /// 原件、图片及附件
+  assets          KhDocumentAsset[]
+  /// 解析与索引任务
+  tasks           KhIndexTask[]
+
+  @@unique([documentId, versionNo])
+  @@unique([documentId, id])
+  @@index([reviewStatus, createdAt, id])
+  @@index([createdBy, createdAt, id])
+  @@map("kh_document_version")
+}
+
+/// 追加写入的审核记录
+model KhDocumentReview {
+  /// 执行本次审核的账号
+  reviewer    KhUser            @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  /// 主键
+  id          BigInt            @id @default(autoincrement())
+  /// 文档版本 ID
+  versionId   BigInt            @map("version_id")
+  /// 所属文档版本
+  version     KhDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  /// 作出审核决定的管理员 ID
+  reviewerId  BigInt            @map("reviewer_id")
+  /// approved 审核通过，rejected 驳回并要求修改
+  decision    String            @db.Text
+  /// 审核意见，驳回时必须说明原因
+  comment     String?           @db.Text
+  /// 审核时的 Markdown SHA-256，用于核对索引输入
+  contentHash String            @map("content_hash") @db.Char(64)
+  /// 创建时间
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([versionId, createdAt, id])
+  @@index([reviewerId, createdAt, id])
+  @@map("kh_document_review")
+}
+
+/// 文件资源，二进制内容由存储服务管理
+model KhDocumentAsset {
+  /// 上传文件的账号
+  creator     KhUser            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  /// 主键
+  id          BigInt            @id @default(autoincrement())
+  /// 文档版本 ID
+  versionId   BigInt            @map("version_id")
+  /// 所属文档版本
+  version     KhDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  /// original 上传原件，image 正文图片，attachment 其他附件
+  assetType   String            @map("asset_type") @db.Text
+  /// 原始文件名，仅用于展示
+  fileName    String            @map("file_name") @db.VarChar(255)
+  /// 文件媒体类型
+  mimeType    String            @map("mime_type") @db.VarChar(128)
+  /// 文件字节数
+  fileSize    BigInt            @map("file_size")
+  /// 原始文件字节的 SHA-256
+  checksum    String            @db.Char(64)
+  /// local 使用本地目录，rustfs 使用私有对象存储
+  storageType String            @map("storage_type") @db.Text
+  /// RustFS 存储桶，本地存储时为空
+  bucket      String?           @db.VarChar(128)
+  /// 存储服务内部对象键，不含签名或公开地址
+  objectKey   String            @unique @map("object_key") @db.Text
+  /// 创建人 ID
+  createdBy   BigInt            @map("created_by")
+  /// 创建时间
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([versionId, assetType])
+  @@map("kh_document_asset")
+}
+
+/// 文档处理任务，同一步骤同一代次只创建一次
+model KhIndexTask {
+  /// 主键
+  id           BigInt            @id @default(autoincrement())
+  /// 文档版本 ID
+  versionId    BigInt            @map("version_id")
+  /// 所属文档版本
+  version      KhDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  /// parse 解析原件，chunk 切分正文，fulltext 建立全文索引，embedding 生成并写入向量
+  step         String            @db.Text
+  /// 任务所属处理代次，过期代次的结果不得覆盖新结果
+  generation   Int               @default(1)
+  /// pending 等待领取，running 已领取并执行中，succeeded 结果已持久化，retrying 暂时失败等待重试，failed 永久失败或重试耗尽
+  status       String            @default("pending") @db.Text
+  /// 任务输入正文的 SHA-256，解析原件时可为空(文档发生变化 则 hash 变化)
+  contentHash  String?           @map("content_hash") @db.Char(64)
+  /// 已执行次数，包含首次执行
+  attempts     Int               @default(0)
+  /// 允许的最大执行次数，含首次执行
+  maxAttempts  Int               @default(3) @map("max_attempts")
+  /// 允许再次领取的时间，无重试计划时为空
+  nextRetryAt  DateTime?         @map("next_retry_at") @db.Timestamptz(3)
+  /// 执行租约到期时间，未领取时为空
+  leaseUntil   DateTime?         @map("lease_until") @db.Timestamptz(3)
+  /// 当前领取凭据，用于阻止过期执行者提交结果
+  leaseToken   String?           @map("lease_token") @db.Uuid
+  /// 最近一次失败的分类编码，无失败时为空
+  errorCode    String?           @map("error_code") @db.VarChar(100)
+  /// 管理员可见的脱敏错误摘要，无失败时为空
+  errorMessage String?           @map("error_message") @db.Text
+  /// 最近一次执行开始时间，尚未执行时为空
+  startedAt    DateTime?         @map("started_at") @db.Timestamptz(3)
+  /// 最终成功或失败时间，处理中为空
+  finishedAt   DateTime?         @map("finished_at") @db.Timestamptz(3)
+  /// 创建时间
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// 最后更新时间
+  updatedAt    DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([versionId, step, generation])
+  @@index([status, nextRetryAt, id])
+  @@index([status, leaseUntil, id])
+  @@map("kh_index_task")
+}
