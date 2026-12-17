@@ -36,9 +36,41 @@ export class RedisService implements OnModuleInit, OnApplicationShutdown, IRedis
     }
   }
 
+  // 原子读取并删除一次性数据，键不存在或已消费时返回 null。
+  consume(key: string): Promise<string | null> {
+    return this.client.getDel(key);
+  }
+
+  async getAndExpire(key: string, seconds: number) {
+    return this.client.getEx(key, { EX: seconds });
+  }
+
+  async incrementWithExpiry(key: string, seconds: number): Promise<number> {
+    const count = await this.client.eval(
+      `local count = redis.call('INCR', KEYS[1])
+       if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+       return count`,
+      { keys: [key], arguments: [String(seconds)] },
+    );
+    if (typeof count !== 'number') throw new Error('Invalid Redis counter');
+    return count;
+  }
+
   // implements
-  async get(key: string): Promise<string> {
-    return (await this.client.get(key))!;
+  /**
+   * 获取数据
+   */
+  get(key: string): Promise<string | null> {
+    return this.client.get(key);
+  }
+
+  /**
+   * 设置绝对过期时间
+   */
+  async expireAt(key: string, timestamp: number): Promise<boolean> {
+    const result = await this.client.pExpireAt(key, timestamp);
+
+    return result === 1;
   }
 
   async set(key: string, value: string, ttl: number) {
