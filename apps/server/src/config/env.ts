@@ -6,6 +6,8 @@ const envSchema = z
   .object({
     // 应用运行环境
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    WEB_ORIGIN: z.url({ protocol: /^https?$/ }),
+    SESSION_CSRF_SECRET: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
     // 应用名称
     APP_NAME: z.string().trim().min(1).default('weagent'),
     // 应用端口
@@ -105,6 +107,11 @@ const envSchema = z
     ]),
   )
   .superRefine(validateObserver)
+  .superRefine(({ NODE_ENV, WEB_ORIGIN }, ctx) => {
+    if (NODE_ENV === 'production' && !WEB_ORIGIN.startsWith('https://')) {
+      ctx.addIssue({ code: 'custom', path: ['WEB_ORIGIN'], message: '生产环境必须使用 HTTPS' });
+    }
+  })
   .superRefine(({ MAIL_USER, MAIL_PASS }, ctx) => {
     if (Boolean(MAIL_USER) !== Boolean(MAIL_PASS)) {
       ctx.addIssue({

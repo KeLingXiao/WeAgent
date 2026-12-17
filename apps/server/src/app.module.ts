@@ -4,13 +4,13 @@ import { AppService } from './app.service.js';
 import { fileURLToPath } from 'node:url';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config/env.js';
-import { PrismaService } from './infrastructure/prisma/prisma.service.js';
+import { PrismaModule } from './infrastructure/prisma/prisma.module.js';
 import { RedisModule } from './infrastructure/redis/redis.module.js';
 import { MongoDbModule } from './infrastructure/mongodb/mongodb.module.js';
-// import { RabbitMqModule } from './infrastructure/rabbitmq/rabbitmq.module.js';
-// import { EsModule } from './infrastructure/es/es.module.js';
-// import { StoragesModule } from './infrastructure/storages/storages.module.js';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { MailModule } from './infrastructure/mail/mail.module.js';
+import { IdentityModule } from './modules/identity/identity.module.js';
+import { APP_GUARD } from '@nestjs/core';
 
 const envFilePath = fileURLToPath(
   new URL(import.meta.url.endsWith('.ts') ? '../../../.env' : '../../../../.env', import.meta.url),
@@ -30,14 +30,27 @@ const envFilePath = fileURLToPath(
       // 读取配置时不再回退到原始 process.env
       skipProcessEnv: true,
     }),
+    // 限流模块
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60_000,
+        limit: 100,
+      },
+    ]),
+    PrismaModule,
     RedisModule,
     MongoDbModule,
     MailModule,
-    // RabbitMqModule,
-    // EsModule,
-    // StoragesModule,
+    IdentityModule,
   ],
   controllers: [AppController],
-  providers: [AppService, PrismaService],
+  providers: [
+    AppService,
+
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}

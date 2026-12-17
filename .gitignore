@@ -40,3 +40,7 @@ coverage/
 
 # 日志
 *.log
+
+
+# TASK
+TASK.md

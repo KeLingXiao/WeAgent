@@ -30,6 +30,8 @@ model KhUser {
   status            String    @default("pending") @db.Text
   /// 最近成功登录时间，从未登录时为空
   lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz(3)
+  /// 会话版本，修改密码、重置密码、禁用账号或退出所有设备时递增
+  sessionVersion    Int       @default(0) @map("session_version")
   /// 创建时间
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   /// 最后更新时间
