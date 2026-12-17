@@ -1,3 +1,4 @@
+import { RATE_LIMIT_POLICY } from '../constants/index.js';
 import { Public } from '../decorators/public.decorator.js';
 import { RateLimit } from '../guards/rate-limit.guard.js';
 import { Controller, Post } from '@nestjs/common';
@@ -8,7 +9,7 @@ export class AccountController {
   constructor(private readonly accountService: AccountService) {}
 
   @Public()
-  @RateLimit('reset')
+  @RateLimit(RATE_LIMIT_POLICY.RESET)
   @Post('password/forget')
   forget() {}
 

@@ -1,16 +1,23 @@
+import {
+  ACCOUNT_STATUS,
+  DIGEST_ALGORITHM,
+  DIGEST_ENCODING,
+  IDENTITY_ERROR,
+  SESSION_IDLE_MS,
+  SESSION_IDLE_TTL,
+  SESSION_KEY_PREFIX,
+  SESSION_MAX_AGE,
+  SESSION_RENEW_DEFAULT,
+  SESSION_TOKEN_BYTES,
+  SESSION_TOKEN_PATTERN,
+  TOKEN_ENCODING,
+} from '../constants/index.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { CurrentUser } from '@weagent/contracts';
 import { RedisService } from '../../../infrastructure/redis/redis.service.js';
 import { AccountService } from '../account/account.service.js';
 import { type SessionData, sessionSchema } from './session.schema.js';
-import {
-  SESSION_TOKEN_BYTES,
-  SESSION_IDLE_TTL,
-  SESSION_MAX_AGE,
-  SESSION_KEY_PREFIX,
-  SESSION_TOKEN_PATTERN,
-} from '../constants/session.constants.js';
 
 @Injectable()
 export class SessionService {
@@ -23,7 +30,7 @@ export class SessionService {
    * 生成安全随机会话标识(256 位会话凭证)
    */
   private generateSessionToken(): string {
-    return randomBytes(SESSION_TOKEN_BYTES).toString('base64url');
+    return randomBytes(SESSION_TOKEN_BYTES).toString(TOKEN_ENCODING);
   }
 
   /**
@@ -31,7 +38,7 @@ export class SessionService {
    */
   private getSessionKey(token: string): string {
     // hash 的原因是因为 即使 Redis 中的 Key 被读取 攻击者也无法直接拿它作为浏览器 Cookie 登录
-    const hash = createHash('sha256').update(token).digest('hex');
+    const hash = createHash(DIGEST_ALGORITHM).update(token).digest(DIGEST_ENCODING);
     return `${SESSION_KEY_PREFIX}${hash}`;
   }
 
@@ -54,7 +61,7 @@ export class SessionService {
       await this.redis.set(key, JSON.stringify(session), SESSION_IDLE_TTL);
       return token;
     } catch (cause) {
-      throw new ServiceUnavailableException('会话创建失败，请稍后重试', { cause });
+      throw new ServiceUnavailableException(IDENTITY_ERROR.SESSION_CREATE, { cause });
     }
   }
 
@@ -110,7 +117,7 @@ export class SessionService {
       return false;
     }
 
-    const expiresAt = Math.min(now + SESSION_IDLE_TTL * 1000, session.expiresAt);
+    const expiresAt = Math.min(now + SESSION_IDLE_MS, session.expiresAt);
 
     return this.redis.expireAt(key, expiresAt);
   }
@@ -118,7 +125,10 @@ export class SessionService {
   /**
    * 认证当前会话
    */
-  async authenticate(token: string, { renew = true } = {}): Promise<CurrentUser | null> {
+  async authenticate(
+    token: string,
+    { renew = SESSION_RENEW_DEFAULT }: { renew?: boolean } = {},
+  ): Promise<CurrentUser | null> {
     // 查看会话格式是否正确
     if (!SESSION_TOKEN_PATTERN.test(token)) {
       return null;
@@ -164,10 +174,10 @@ export class SessionService {
       return {
         id: account.id.toString(),
         email: account.email,
-        status: 'active',
+        status: ACCOUNT_STATUS.ACTIVE,
       };
     } catch (cause) {
-      throw new ServiceUnavailableException('认证服务暂不可用', { cause });
+      throw new ServiceUnavailableException(IDENTITY_ERROR.AUTH_UNAVAILABLE, { cause });
     }
   }
 
@@ -182,7 +192,7 @@ export class SessionService {
     try {
       await this.redis.del(key);
     } catch (cause) {
-      throw new ServiceUnavailableException('会话撤销失败，请稍后重试', { cause });
+      throw new ServiceUnavailableException(IDENTITY_ERROR.SESSION_REVOKE, { cause });
     }
   }
 
@@ -194,7 +204,7 @@ export class SessionService {
     try {
       await this.accounts.incrementSessionVersion(userId);
     } catch (cause) {
-      throw new ServiceUnavailableException('会话撤销失败，请稍后重试', { cause });
+      throw new ServiceUnavailableException(IDENTITY_ERROR.SESSION_REVOKE, { cause });
     }
   }
 }

@@ -1,4 +1,12 @@
 import {
+  IDENTITY_ERROR,
+  ORIGIN_HEADER,
+  SAFE_METHODS,
+  SECURITY_CONFIG,
+  SESSION_CSRF_HEADER,
+  SESSION_PROBE_OPTIONS,
+} from '../constants/index.js';
+import {
   Injectable,
   ForbiddenException,
   type CanActivate,
@@ -15,8 +23,6 @@ import { SessionCookieService } from '../session/session-cookie.service.js';
 
 import { SessionCsrfService } from '../session/session-csrf.service.js';
 
-import { SESSION_CSRF_HEADER } from '../constants/index.js';
-
 @Injectable()
 export class CsrfGuard implements CanActivate {
   private readonly trustedOrigin: string;
@@ -28,22 +34,24 @@ export class CsrfGuard implements CanActivate {
     private readonly cookieService: SessionCookieService,
     private readonly csrfService: SessionCsrfService,
   ) {
-    this.trustedOrigin = new URL(configService.getOrThrow<string>('WEB_ORIGIN')).origin;
+    this.trustedOrigin = new URL(
+      configService.getOrThrow<string>(SECURITY_CONFIG.WEB_ORIGIN),
+    ).origin;
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
 
     // 安全读取请求无需验证 CSRF
-    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+    if (SAFE_METHODS.has(request.method)) {
       return true;
     }
 
     // 所有写操作都检查来源
-    const origin = request.get('origin');
+    const origin = request.get(ORIGIN_HEADER);
 
     if (!origin || origin !== this.trustedOrigin) {
-      throw new ForbiddenException('请求来源不可信');
+      throw new ForbiddenException(IDENTITY_ERROR.INVALID_ORIGIN);
     }
 
     const sessionToken = this.cookieService.getSessionCookie(request);
@@ -61,11 +69,11 @@ export class CsrfGuard implements CanActivate {
         context.getHandler(),
         context.getClass(),
       ]);
-      if (isPublic && !(await this.sessions.authenticate(sessionToken, { renew: false }))) {
+      if (isPublic && !(await this.sessions.authenticate(sessionToken, SESSION_PROBE_OPTIONS))) {
         this.cookieService.clearSessionCookie(context.switchToHttp().getResponse<Response>());
         return true;
       }
-      throw new ForbiddenException('请求安全校验失败');
+      throw new ForbiddenException(IDENTITY_ERROR.INVALID_CSRF);
     }
 
     return true;

@@ -1,3 +1,4 @@
+import { IDENTITY_ERROR } from '../constants/index.js';
 import {
   Injectable,
   UnauthorizedException,
@@ -39,7 +40,7 @@ export class AuthGuard implements CanActivate {
     const token = this.cookieService.getSessionCookie(request);
 
     if (!token) {
-      throw new UnauthorizedException('请先登录');
+      throw new UnauthorizedException(IDENTITY_ERROR.LOGIN_REQUIRED);
     }
 
     // 验证会话
@@ -48,7 +49,7 @@ export class AuthGuard implements CanActivate {
     if (!user) {
       this.cookieService.clearSessionCookie(response);
 
-      throw new UnauthorizedException('登录已失效，请重新登录');
+      throw new UnauthorizedException(IDENTITY_ERROR.SESSION_EXPIRED);
     }
 
     request.user = user;

@@ -1,3 +1,4 @@
+import { ACCOUNT_ID_MAX, ACCOUNT_ID_PATTERN } from '../constants/index.js';
 import { z } from 'zod';
 
 /**
@@ -9,8 +10,8 @@ export const sessionSchema = z.object({
    */
   userId: z
     .string()
-    .regex(/^[1-9]\d{0,18}$/)
-    .refine((value) => value.length < 19 || value <= '9223372036854775807'),
+    .regex(ACCOUNT_ID_PATTERN)
+    .refine((value) => value.length < ACCOUNT_ID_MAX.length || value <= ACCOUNT_ID_MAX),
 
   /**
    * 当前账号会话版本

@@ -1,9 +1,18 @@
+import {
+  COOKIE_SEPARATOR,
+  HTTP_COOKIE_ENVIRONMENTS,
+  SECURITY_CONFIG,
+  SESSION_COOKIE_NAME,
+  SESSION_COOKIE_OPTIONS,
+  SESSION_COOKIE_PREFIX,
+  SESSION_COOKIE_REQUIRED_COUNT,
+  SESSION_MAX_AGE,
+  SESSION_TOKEN_PATTERN,
+} from '../constants/index.js';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { Request, Response, CookieOptions } from 'express';
-
-import { SESSION_COOKIE_NAME, SESSION_MAX_AGE, SESSION_TOKEN_PATTERN } from '../constants/index.js';
 
 @Injectable()
 export class SessionCookieService {
@@ -13,16 +22,11 @@ export class SessionCookieService {
    * Cookie 公共配置
    */
   private getCookieOptions(): CookieOptions {
-    const environment = this.configService.get<string>('NODE_ENV');
+    const environment = this.configService.get<string>(SECURITY_CONFIG.ENVIRONMENT);
 
     return {
-      httpOnly: true,
-
-      secure: environment !== 'development' && environment !== 'test',
-
-      sameSite: 'lax',
-
-      path: '/',
+      ...SESSION_COOKIE_OPTIONS,
+      secure: !environment || !HTTP_COOKIE_ENVIRONMENTS.has(environment),
     };
   }
 
@@ -46,19 +50,18 @@ export class SessionCookieService {
       return undefined;
     }
 
-    const prefix = `${SESSION_COOKIE_NAME}=`;
-
     const matched = cookie
-      .split(';')
+      .split(COOKIE_SEPARATOR)
       .map((item) => item.trim())
-      .filter((item) => item.startsWith(prefix));
+      .filter((item) => item.startsWith(SESSION_COOKIE_PREFIX));
 
     // 拒绝缺失或重复 Cookie
-    if (matched.length !== 1) {
+    if (matched.length !== SESSION_COOKIE_REQUIRED_COUNT) {
       return undefined;
     }
 
-    const token = matched[0].slice(prefix.length);
+    const [sessionCookie] = matched;
+    const token = sessionCookie.slice(SESSION_COOKIE_PREFIX.length);
 
     if (!SESSION_TOKEN_PATTERN.test(token)) {
       return undefined;

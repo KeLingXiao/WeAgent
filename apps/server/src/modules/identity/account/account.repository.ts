@@ -1,3 +1,4 @@
+import { ACCOUNT_EXPECTED_UPDATE_COUNT, ACCOUNT_STATUS } from '../constants/index.js';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../generated/prisma/client.js';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
@@ -16,24 +17,36 @@ const accountSelect = {
 export class AccountRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * 插入待激活账号，邮箱冲突时返回 null
+   */
   async createPending(email: string, passwordHash: string, tx: Prisma.TransactionClient) {
-    // 并发注册只允许插入者继续签发令牌，重复请求不覆盖账号。
+    // 依靠邮箱唯一约束处理并发注册，保留已有账号的密码和状态。
     const [account] = await tx.khUser.createManyAndReturn({
-      data: [{ email, passwordHash, status: 'pending' }],
+      data: [{ email, passwordHash, status: ACCOUNT_STATUS.PENDING }],
       skipDuplicates: true,
       select: accountSelect,
     });
     return account ?? null;
   }
 
+  /**
+   * 按用户主键查询账号
+   */
   findById(id: bigint, tx: Prisma.TransactionClient = this.prisma) {
     return tx.khUser.findUnique({ where: { id }, select: accountSelect });
   }
 
+  /**
+   * 按规范化邮箱精确查询账号
+   */
   findByEmail(email: string, tx: Prisma.TransactionClient = this.prisma) {
     return tx.khUser.findUnique({ where: { email }, select: accountSelect });
   }
 
+  /**
+   * 按邮箱查询登录凭据及对应的会话版本
+   */
   findForLogin(email: string) {
     return this.prisma.khUser.findUnique({
       where: { email },
@@ -41,7 +54,9 @@ export class AccountRepository {
     });
   }
 
-  // 状态和版本条件与写入在同一条 SQL 中执行。
+  /**
+   * 按条件更新单个账号，未匹配时返回 false
+   */
   async updateIf(
     id: bigint,
     condition: Pick<Prisma.KhUserWhereInput, 'status' | 'emailVerifiedAt' | 'sessionVersion'>,
@@ -56,7 +71,8 @@ export class AccountRepository {
     >,
     tx: Prisma.TransactionClient = this.prisma,
   ): Promise<boolean> {
+    // 在同一条 SQL 中判断条件并写入，避免并发请求覆盖已变更的账号状态。
     const { count } = await tx.khUser.updateMany({ where: { ...condition, id }, data });
-    return count === 1;
+    return count === ACCOUNT_EXPECTED_UPDATE_COUNT;
   }
 }
