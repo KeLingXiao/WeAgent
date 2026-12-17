@@ -55,6 +55,19 @@
 8. 沿用 `/api/feature/{project}/`。URL 参数用 snake_case，读、建、改分别用 GET、POST、PUT。
 9. 请求和响应字段用 camelCase，数字 ID 返回字符串，分页用 cursor。非私有 Zod Schema 和推导类型统一从 `@weagent/contracts` 导入，私有 Schema 就近定义在所属模块目录，禁止单建 `schema/`。使用 Nest Standard Schema 参数装饰器校验输入。
 
+## Identity 常量规范
+
+- 请求路径直接在 `@Controller()`、`@Get()`、`@Post()` 等路由装饰器中使用字符串字面量，不提取为常量。
+
+- Identity 模块的业务字面量（如账号状态、令牌用途、限流阈值、有效期和错误提示）统一按业务放在 `src/modules/identity/constants/<业务名>.constants.ts`，即使仅使用一次也通过常量引用。共享契约已有的值从 `@weagent/contracts` 引用，避免重复定义。
+- 常量名和成员名使用大写下划线。枚举类值使用对象配合 `as const`，例如在 `account.constants.ts` 中定义 `export const ACCOUNT_STATUS = { PENDING: 'pending', ACTIVE: 'active', DISABLED: 'disabled' } as const;`，使用时写 `ACCOUNT_STATUS.PENDING`。
+
+## 注释规范
+
+- 常量上方使用多行 `/** ... */` 说明用途，涉及数值时注明单位或取值范围。多处共用的策略要写明适用场景。
+- 参照 Session 模块，在 Service、Repository 的公开和私有方法上方用多行 `/** ... */` 简述用途，必要时补充调用约束或特殊返回值。
+- 方法内用 `//` 说明关键步骤和设计原因，重点解释事务、并发及安全边界。注释使用简洁中文，避免逐行复述代码。
+
 ## 异常与日志
 
 10. HTTP 边界用 Nest 内置异常。参数错误、未认证、无权限、不存在、冲突分别返回 400、401、403、404、409。
